@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF转Word转换器 - Python版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 20px;
+            padding-top: 40px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            width: 100%;
+            max-width: 650px;
+            text-align: center;
+        }
+
+        .logo { font-size: 48px; margin-bottom: 10px; }
+        h1 { color: #333; font-size: 28px; margin-bottom: 10px; }
+        .subtitle { color: #666; font-size: 14px; margin-bottom: 30px; }
+
+        .upload-area {
+            border: 3px dashed #ddd;
+            border-radius: 15px;
+            padding: 40px 20px;
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #fafafa;
+        }
+        .upload-area:hover { border-color: #667eea; background: #f0f0ff; }
+        .upload-area.dragover { border-color: #667eea; background: #e8e8ff; }
+        .upload-icon { font-size: 48px; color: #ccc; margin-bottom: 15px; }
+        .upload-text { color: #666; font-size: 16px; }
+        .upload-hint { color: #999; font-size: 12px; margin-top: 10px; }
+        #fileInput { display: none; }
+
+        .file-list {
+            display: none;
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            text-align: left;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .file-list.show { display: block; }
+        
+        .file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: white;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            border: 1px solid #e0e0e0;
+        }
+        .file-item:last-child { margin-bottom: 0; }
+        .file-item-name { 
+            font-size: 13px; 
+            color: #333; 
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .file-item-size { font-size: 12px; color: #888; margin-left: 10px; }
+        .file-item-remove {
+            background: #ff5252;
+            color: white;
+            border: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 14px;
+            margin-left: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .file-item-remove:hover { background: #ff1744; }
+
+        .file-count {
+            font-size: 12px;
+            color: #667eea;
+            margin-top: 10px;
+            font-weight: 600;
+        }
+
+        .options-section {
+            display: none;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        .options-section.show { display: block; }
+        
+        .option-group {
+            margin-bottom: 15px;
+        }
+        .option-group:last-child {
+            margin-bottom: 0;
+        }
+        .option-group label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .option-group-desc {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 8px;
+        }
+
+        .mode-options, .layout-options {
+            display: flex;
+            gap: 10px;
+        }
+        .mode-option, .layout-option {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .mode-option:hover, .layout-option:hover { border-color: #667eea; }
+        .mode-option.active, .layout-option.active { border-color: #667eea; background: #f0f0ff; }
+        .mode-option input, .layout-option input { display: none; }
+        .mode-option-title, .layout-option-title { font-weight: 600; font-size: 13px; color: #333; }
+        .mode-option-desc, .layout-option-desc { font-size: 11px; color: #888; margin-top: 4px; }
+
+        .checkbox-option {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            background: #f5f5f5;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .checkbox-option:hover { background: #e8e8e8; }
+        .checkbox-option input { display: none; }
+        .checkbox-option.checked { background: #e3f2fd; }
+        .checkbox-box {
+            width: 20px;
+            height: 20px;
+            border: 2px solid #667eea;
+            border-radius: 4px;
+            margin-right: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .checkbox-option.checked .checkbox-box { background: #667eea; }
+        .checkbox-box::after {
+            content: '✓';
+            color: white;
+            font-size: 14px;
+            opacity: 0;
+            transition: all 0.2s;
+        }
+        .checkbox-option.checked .checkbox-box::after { opacity: 1; }
+        .checkbox-text { flex: 1; text-align: left; }
+        .checkbox-title { font-weight: 600; font-size: 13px; color: #333; }
+        .checkbox-desc { font-size: 11px; color: #888; margin-top: 2px; }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 16px;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+        .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        .progress-container { display: none; margin-top: 20px; }
+        .progress-container.show { display: block; }
+        .progress-bar { width: 100%; height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+        .progress-fill { width: 0%; height: 100%; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 4px; transition: width 0.3s ease; }
+        .progress-text { color: #666; font-size: 14px; }
+
+        .result { display: none; margin-top: 20px; padding: 20px; background: #e8f5e9; border-radius: 10px; }
+        .result.show { display: block; }
+        .result.error { background: #ffebee; }
+        .result-icon { font-size: 32px; margin-bottom: 10px; }
+        .result-text { color: #333; font-size: 14px; margin-bottom: 15px; }
+        .result-stats { color: #666; font-size: 12px; margin-bottom: 10px; }
+        .download-btn {
+            background: #4caf50; color: white; border: none;
+            padding: 12px 30px; font-size: 14px; border-radius: 25px;
+            cursor: pointer; transition: all 0.3s ease; font-weight: 600;
+            text-decoration: none; display: inline-block;
+        }
+        .download-btn:hover { background: #43a047; transform: translateY(-2px); }
+        .error-text { color: #c62828; }
+
+        .features { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; }
+        .features-title { font-size: 14px; color: #888; margin-bottom: 15px; }
+        .features-list { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+        .feature-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #666; }
+        .feature-icon { color: #4caf50; }
+
+        .server-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 10px;
+            text-align: left;
+            font-size: 12px;
+            color: #1565c0;
+        }
+        .server-info ul { margin: 0; padding-left: 20px; }
+        .server-info li { margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">📄</div>
+        <h1>PDF转Word转换器</h1>
+        <p class="subtitle">支持多PDF合并、图片增强、自定义布局</p>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <p class="upload-text">点击或拖拽PDF文件到此处（支持多选）</p>
+            <p class="upload-hint">支持最大100MB，可同时上传多个PDF</p>
+        </div>
+        <input type="file" id="fileInput" accept=".pdf" multiple>
+
+        <div class="file-list" id="fileList"></div>
+
+        <div class="options-section" id="optionsSection">
+            <!-- 转换模式 -->
+            <div class="option-group">
+                <label>选择转换模式：</label>
+                <div class="mode-options">
+                    <div class="mode-option active" data-mode="with_images" onclick="selectMode('with_images')">
+                        <input type="radio" name="mode" value="with_images" checked>
+                        <div class="mode-option-title">🖼️ 保留图片</div>
+                        <div class="mode-option-desc">提取文字+保留图片</div>
+                    </div>
+                    <div class="mode-option" data-mode="text_only" onclick="selectMode('text_only')">
+                        <input type="radio" name="mode" value="text_only">
+                        <div class="mode-option-title">📝 仅文字</div>
+                        <div class="mode-option-desc">只提取文字内容</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 图片布局 -->
+            <div class="option-group" id="layoutGroup">
+                <label>图片布局方式：</label>
+                <div class="option-group-desc">选择图片在Word中的排列方式</div>
+                <div class="layout-options">
+                    <div class="layout-option active" data-layout="inline" onclick="selectLayout('inline')">
+                        <input type="radio" name="layout" value="inline" checked>
+                        <div class="layout-option-title">📄 行内排列</div>
+                        <div class="layout-option-desc">图片跟随文字</div>
+                    </div>
+                    <div class="layout-option" data-layout="overlay" onclick="selectLayout('overlay')">
+                        <input type="radio" name="layout" value="overlay">
+                        <div class="layout-option-title">🖼️ 大图模式</div>
+                        <div class="layout-option-desc">占页面90%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 图片增强 -->
+            <div class="option-group" id="enhanceGroup">
+                <label>图片增强处理：</label>
+                <div class="checkbox-option checked" onclick="toggleEnhance()">
+                    <input type="checkbox" id="enhanceCheckbox" checked>
+                    <div class="checkbox-box"></div>
+                    <div class="checkbox-text">
+                        <div class="checkbox-title">✨ 打印优化</div>
+                        <div class="checkbox-desc">对比度+50%、亮度-50%、锐化处理，打印更清晰</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button class="btn" id="convertBtn" disabled>开始转换</button>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p class="progress-text" id="progressText">正在上传并转换...</p>
+        </div>
+
+        <div class="result" id="result">
+            <div class="result-icon" id="resultIcon">✅</div>
+            <p class="result-text" id="resultText">转换成功！</p>
+            <p class="result-stats" id="resultStats"></p>
+            <a href="#" class="download-btn" id="downloadBtn">下载Word文件</a>
+        </div>
+
+        <div class="server-info">
+            <strong>🐍 Python后端版</strong>
+            <ul>
+                <li>支持同时上传多个PDF文件</li>
+                <li>自动合并成一个Word文档输出</li>
+                <li>图片增强处理，打印更清晰</li>
+                <li>支持大图模式（占页面90%）</li>
+            </ul>
+        </div>
+
+        <div class="features">
+            <p class="features-title">功能特点</p>
+            <div class="features-list">
+                <div class="feature-item"><span class="feature-icon">✓</span><span>多PDF合并</span></div>
+                <div class="feature-item"><span class="feature-icon">✓</span><span>图片增强</span></div>
+                <div class="feature-item"><span class="feature-icon">✓</span><span>大图模式</span></div>
+                <div class="feature-item"><span class="feature-icon">✓</span><span>打印优化</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileList = document.getElementById('fileList');
+        const optionsSection = document.getElementById('optionsSection');
+        const layoutGroup = document.getElementById('layoutGroup');
+        const enhanceGroup = document.getElementById('enhanceGroup');
+        const convertBtn = document.getElementById('convertBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const result = document.getElementById('result');
+        const resultIcon = document.getElementById('resultIcon');
+        const resultText = document.getElementById('resultText');
+        const resultStats = document.getElementById('resultStats');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const enhanceCheckbox = document.getElementById('enhanceCheckbox');
+
+        let selectedFiles = [];
+        let selectedMode = 'with_images';
+        let selectedLayout = 'inline';
+        let enhanceImages = true;
+        let currentDownloadUrl = null;
+        let currentFilename = null;
+
+        function selectMode(mode) {
+            selectedMode = mode;
+            document.querySelectorAll('.mode-option').forEach(el => {
+                el.classList.toggle('active', el.dataset.mode === mode);
+            });
+            // 仅文字模式时隐藏图片相关选项
+            const showImageOptions = mode === 'with_images';
+            layoutGroup.style.display = showImageOptions ? 'block' : 'none';
+            enhanceGroup.style.display = showImageOptions ? 'block' : 'none';
+        }
+
+        function selectLayout(layout) {
+            selectedLayout = layout;
+            document.querySelectorAll('.layout-option').forEach(el => {
+                el.classList.toggle('active', el.dataset.layout === layout);
+            });
+        }
+
+        function toggleEnhance() {
+            enhanceImages = !enhanceImages;
+            enhanceCheckbox.checked = enhanceImages;
+            document.querySelector('.checkbox-option').classList.toggle('checked', enhanceImages);
+        }
+
+        uploadArea.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => handleFiles(Array.from(e.target.files)));
+
+        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            handleFiles(Array.from(e.dataTransfer.files));
+        });
+
+        function handleFiles(files) {
+            const pdfFiles = files.filter(f => f.name.toLowerCase().endsWith('.pdf'));
+            
+            if (pdfFiles.length === 0) {
+                showError('请选择PDF文件！');
+                return;
+            }
+
+            pdfFiles.forEach(f => {
+                if (!selectedFiles.some(sf => sf.name === f.name && sf.size === f.size)) {
+                    selectedFiles.push(f);
+                }
+            });
+
+            updateFileList();
+            optionsSection.classList.add('show');
+            convertBtn.disabled = false;
+            resetResult();
+        }
+
+        function updateFileList() {
+            if (selectedFiles.length === 0) {
+                fileList.classList.remove('show');
+                convertBtn.disabled = true;
+                return;
+            }
+
+            fileList.classList.add('show');
+            fileList.innerHTML = selectedFiles.map((f, i) => `
+                <div class="file-item">
+                    <span class="file-item-name">📄 ${f.name}</span>
+                    <span class="file-item-size">${formatFileSize(f.size)}</span>
+                    <button class="file-item-remove" onclick="removeFile(${i})">×</button>
+                </div>
+            `).join('') + `<div class="file-count">共 ${selectedFiles.length} 个文件</div>`;
+        }
+
+        function removeFile(index) {
+            selectedFiles.splice(index, 1);
+            updateFileList();
+            if (selectedFiles.length === 0) {
+                optionsSection.classList.remove('show');
+                convertBtn.disabled = true;
+            }
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        convertBtn.addEventListener('click', async () => {
+            if (selectedFiles.length === 0) return;
+
+            convertBtn.disabled = true;
+            progressContainer.classList.add('show');
+            result.classList.remove('show');
+            progressFill.style.width = '0%';
+
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress += Math.random() * 20;
+                if (progress > 90) progress = 90;
+                progressFill.style.width = progress + '%';
+            }, 300);
+
+            try {
+                const formData = new FormData();
+                selectedFiles.forEach(f => formData.append('files', f));
+                formData.append('mode', selectedMode);
+                formData.append('image_layout', selectedLayout);
+                formData.append('enhance_images', enhanceImages.toString());
+
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                clearInterval(progressInterval);
+                progressFill.style.width = '100%';
+
+                if (data.success) {
+                    setTimeout(() => {
+                        progressContainer.classList.remove('show');
+                        showSuccess(data);
+                        currentDownloadUrl = data.download_url;
+                        currentFilename = data.download_url.split('/').pop();
+                    }, 500);
+                } else {
+                    setTimeout(() => {
+                        progressContainer.classList.remove('show');
+                        showError(data.error || '转换失败，请重试');
+                    }, 500);
+                }
+            } catch (error) {
+                clearInterval(progressInterval);
+                progressContainer.classList.remove('show');
+                showError('网络错误，请检查后端服务是否运行');
+            }
+
+            convertBtn.disabled = false;
+        });
+
+        function showSuccess(data) {
+            result.classList.remove('error');
+            resultIcon.textContent = '✅';
+            
+            let modeText = selectedMode === 'with_images' ? '保留图片' : '仅文字';
+            let enhanceText = (selectedMode === 'with_images' && data.enhanced) ? '（已增强）' : '';
+            let layoutText = (selectedMode === 'with_images') ? ` | ${data.image_layout === 'overlay' ? '大图模式' : '行内排列'}` : '';
+            
+            resultText.textContent = `转换成功！${modeText}${enhanceText}${layoutText}`;
+            resultText.classList.remove('error-text');
+            
+            resultStats.textContent = `已合并 ${data.merged_count} 个PDF文件`;
+            
+            downloadBtn.href = data.download_url;
+            downloadBtn.style.display = 'inline-block';
+            result.classList.add('show');
+        }
+
+        function showError(message) {
+            result.classList.add('error');
+            resultIcon.textContent = '❌';
+            resultText.textContent = message;
+            resultText.classList.add('error-text');
+            resultStats.textContent = '';
+            downloadBtn.style.display = 'none';
+            result.classList.add('show');
+        }
+
+        function resetResult() {
+            result.classList.remove('show');
+            progressFill.style.width = '0%';
+        }
+
+        downloadBtn.addEventListener('click', async () => {
+            if (currentFilename) {
+                setTimeout(() => {
+                    fetch('/cleanup', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ filename: currentFilename })
+                    });
+                }, 1000);
+            }
+        });
+    </script>
+</body>
+</html>

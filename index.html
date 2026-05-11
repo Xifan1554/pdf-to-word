@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF转Word转换器</title>
+    <!-- PDF.js for parsing PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Tesseract.js for OCR -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            width: 100%;
+            max-width: 550px;
+            text-align: center;
+        }
+
+        .logo { font-size: 48px; margin-bottom: 10px; }
+        h1 { color: #333; font-size: 28px; margin-bottom: 10px; }
+        .subtitle { color: #666; font-size: 14px; margin-bottom: 30px; }
+
+        .upload-area {
+            border: 3px dashed #ddd;
+            border-radius: 15px;
+            padding: 40px 20px;
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #fafafa;
+        }
+        .upload-area:hover { border-color: #667eea; background: #f0f0ff; }
+        .upload-area.dragover { border-color: #667eea; background: #e8e8ff; }
+        .upload-icon { font-size: 48px; color: #ccc; margin-bottom: 15px; }
+        .upload-text { color: #666; font-size: 16px; }
+        .upload-hint { color: #999; font-size: 12px; margin-top: 10px; }
+        #fileInput { display: none; }
+
+        .file-info {
+            display: none;
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        .file-info.show { display: block; }
+        .file-name { font-weight: 600; color: #333; word-break: break-all; }
+        .file-size { color: #888; font-size: 12px; margin-top: 5px; }
+        .page-info { color: #888; font-size: 12px; margin-top: 5px; }
+
+        .mode-selector {
+            display: none;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        .mode-selector.show { display: block; }
+        .mode-selector label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .mode-options {
+            display: flex;
+            gap: 10px;
+        }
+        .mode-option {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .mode-option:hover { border-color: #667eea; }
+        .mode-option.active { border-color: #667eea; background: #f0f0ff; }
+        .mode-option input { display: none; }
+        .mode-option-title { font-weight: 600; font-size: 13px; color: #333; }
+        .mode-option-desc { font-size: 11px; color: #888; margin-top: 4px; }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 16px;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+        .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        .progress-container { display: none; margin-top: 20px; }
+        .progress-container.show { display: block; }
+        .progress-bar { width: 100%; height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+        .progress-fill { width: 0%; height: 100%; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 4px; transition: width 0.3s ease; }
+        .progress-text { color: #666; font-size: 14px; }
+        .progress-detail { color: #999; font-size: 12px; margin-top: 5px; }
+
+        .result { display: none; margin-top: 20px; padding: 20px; background: #e8f5e9; border-radius: 10px; }
+        .result.show { display: block; }
+        .result.error { background: #ffebee; }
+        .result-icon { font-size: 32px; margin-bottom: 10px; }
+        .result-text { color: #333; font-size: 14px; margin-bottom: 15px; }
+        .result-stats { color: #666; font-size: 12px; margin-bottom: 10px; }
+
+        .download-btn {
+            background: #4caf50; color: white; border: none;
+            padding: 12px 30px; font-size: 14px; border-radius: 25px;
+            cursor: pointer; transition: all 0.3s ease; font-weight: 600;
+        }
+        .download-btn:hover { background: #43a047; transform: translateY(-2px); }
+        .error-text { color: #c62828; }
+
+        .features { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; }
+        .features-title { font-size: 14px; color: #888; margin-bottom: 15px; }
+        .features-list { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+        .feature-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #666; }
+        .feature-icon { color: #4caf50; }
+
+        .tips { margin-top: 20px; padding: 15px; background: #fff3e0; border-radius: 10px; text-align: left; font-size: 12px; color: #e65100; }
+        .tips-title { font-weight: 600; margin-bottom: 5px; }
+
+        .ocr-loading {
+            display: none;
+            margin-top: 10px;
+            padding: 10px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #1565c0;
+        }
+        .ocr-loading.show { display: block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">📄</div>
+        <h1>PDF转Word转换器</h1>
+        <p class="subtitle">支持文字PDF和扫描版PDF，智能识别转换</p>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <p class="upload-text">点击或拖拽PDF文件到此处</p>
+            <p class="upload-hint">支持最大50MB的PDF文件</p>
+        </div>
+        <input type="file" id="fileInput" accept=".pdf">
+
+        <div class="file-info" id="fileInfo">
+            <div class="file-name" id="fileName"></div>
+            <div class="file-size" id="fileSize"></div>
+            <div class="page-info" id="pageInfo"></div>
+        </div>
+
+        <div class="mode-selector" id="modeSelector">
+            <label>选择转换模式：</label>
+            <div class="mode-options">
+                <div class="mode-option active" data-mode="auto" onclick="selectMode('auto')">
+                    <input type="radio" name="mode" value="auto" checked>
+                    <div class="mode-option-title">🤖 智能模式</div>
+                    <div class="mode-option-desc">自动检测，推荐使用</div>
+                </div>
+                <div class="mode-option" data-mode="text" onclick="selectMode('text')">
+                    <input type="radio" name="mode" value="text">
+                    <div class="mode-option-title">📝 文字提取</div>
+                    <div class="mode-option-desc">仅提取已有文字</div>
+                </div>
+                <div class="mode-option" data-mode="ocr" onclick="selectMode('ocr')">
+                    <input type="radio" name="mode" value="ocr">
+                    <div class="mode-option-title">🔍 OCR识别</div>
+                    <div class="mode-option-desc">识别图片中的文字</div>
+                </div>
+            </div>
+        </div>
+
+        <button class="btn" id="convertBtn" disabled>开始转换</button>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p class="progress-text" id="progressText">正在读取PDF...</p>
+            <p class="progress-detail" id="progressDetail"></p>
+        </div>
+
+        <div class="ocr-loading" id="ocrLoading">
+            ⏳ 首次使用OCR需要下载语言包（约10MB），请耐心等待...
+        </div>
+
+        <div class="result" id="result">
+            <div class="result-icon" id="resultIcon">✅</div>
+            <p class="result-text" id="resultText">转换成功！</p>
+            <p class="result-stats" id="resultStats"></p>
+            <button class="download-btn" id="downloadBtn">下载Word文件</button>
+        </div>
+
+        <div class="tips">
+            <div class="tips-title">💡 使用提示</div>
+            <ul>
+                <li>本工具为纯前端处理，文件不会上传到服务器</li>
+                <li><b>智能模式</b>：自动判断每页是文字还是图片，选择最优方式</li>
+                <li><b>OCR模式</b>：可将扫描版/图片PDF识别为可编辑文字</li>
+                <li>OCR首次使用需下载语言包，后续会自动缓存</li>
+            </ul>
+        </div>
+
+        <div class="features">
+            <p class="features-title">功能特点</p>
+            <div class="features-list">
+                <div class="feature-item"><span class="feature-icon">✓</span><span>文字PDF提取</span></div>
+                <div class="feature-item"><span class="feature-icon">✓</span><span>扫描版OCR识别</span></div>
+                <div class="feature-item"><span class="feature-icon">✓</span><span>智能模式切换</span></div>
+                <div class="feature-item"><span class="feature-icon">✓</span><span>隐私安全</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 隐藏的Canvas用于渲染PDF页面 -->
+    <canvas id="pdfCanvas" style="display:none;"></canvas>
+
+    <script>
+        // 设置 PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const pageInfo = document.getElementById('pageInfo');
+        const modeSelector = document.getElementById('modeSelector');
+        const convertBtn = document.getElementById('convertBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const progressDetail = document.getElementById('progressDetail');
+        const result = document.getElementById('result');
+        const resultIcon = document.getElementById('resultIcon');
+        const resultText = document.getElementById('resultText');
+        const resultStats = document.getElementById('resultStats');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const ocrLoading = document.getElementById('ocrLoading');
+        const pdfCanvas = document.getElementById('pdfCanvas');
+        const ctx = pdfCanvas.getContext('2d');
+
+        let selectedFile = null;
+        let pdfDoc = null;
+        let generatedBlob = null;
+        let selectedMode = 'auto'; // auto, text, ocr
+        let ocrWorker = null;
+
+        // 模式选择
+        function selectMode(mode) {
+            selectedMode = mode;
+            document.querySelectorAll('.mode-option').forEach(el => {
+                el.classList.toggle('active', el.dataset.mode === mode);
+            });
+        }
+
+        // 点击上传区域
+        uploadArea.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+        // 拖拽事件
+        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            handleFile(e.dataTransfer.files[0]);
+        });
+
+        // 处理文件
+        async function handleFile(file) {
+            if (!file) return;
+            if (!file.name.toLowerCase().endsWith('.pdf')) { showError('请选择PDF文件！'); return; }
+            if (file.size > 50 * 1024 * 1024) { showError('文件大小不能超过50MB！'); return; }
+
+            selectedFile = file;
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                pageInfo.textContent = `共 ${pdfDoc.numPages} 页`;
+            } catch (err) {
+                pageInfo.textContent = '';
+            }
+
+            fileInfo.classList.add('show');
+            modeSelector.classList.add('show');
+            convertBtn.disabled = false;
+            resetResult();
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        // ========== 文本提取（文字PDF） ==========
+        async function extractTextFromPage(page) {
+            const textContent = await page.getTextContent();
+            const textItems = [];
+            
+            textContent.items.forEach(item => {
+                const text = item.str;
+                if (text.length === 0) return;
+                const tx = item.transform[4];
+                const ty = item.transform[5];
+                const fontSize = Math.abs(item.transform[0]) || Math.abs(item.transform[3]) || 12;
+                textItems.push({ text, x: tx, y: ty, fontSize, width: item.width || 0 });
+            });
+            
+            if (textItems.length === 0) return [];
+            
+            textItems.sort((a, b) => b.y - a.y || a.x - b.x);
+            
+            const lines = [];
+            let currentLineItems = [textItems[0]];
+            
+            for (let j = 1; j < textItems.length; j++) {
+                const item = textItems[j];
+                const prevItem = currentLineItems[0];
+                const threshold = Math.max(prevItem.fontSize, item.fontSize) * 0.45;
+                
+                if (Math.abs(item.y - prevItem.y) <= threshold) {
+                    currentLineItems.push(item);
+                } else {
+                    lines.push(currentLineItems);
+                    currentLineItems = [item];
+                }
+            }
+            lines.push(currentLineItems);
+            
+            const pageLines = [];
+            lines.forEach(lineItems => {
+                lineItems.sort((a, b) => a.x - b.x);
+                let lineText = '';
+                for (let k = 0; k < lineItems.length; k++) {
+                    const curr = lineItems[k];
+                    if (k > 0) {
+                        const prev = lineItems[k - 1];
+                        const gap = curr.x - (prev.x + prev.width);
+                        if (gap > prev.fontSize * 0.15) lineText += ' ';
+                    }
+                    lineText += curr.text;
+                }
+                if (lineText.trim()) pageLines.push(lineText.trim());
+            });
+            
+            return pageLines;
+        }
+
+        // ========== OCR识别（扫描版PDF） ==========
+        async function initOCR() {
+            if (ocrWorker) return ocrWorker;
+            ocrLoading.classList.add('show');
+            ocrWorker = await Tesseract.createWorker('chi_sim+eng', 1, {
+                logger: m => {
+                    if (m.status === 'loading tesseract core') {
+                        progressDetail.textContent = '正在加载OCR引擎...';
+                    } else if (m.status === 'loading language traineddata') {
+                        progressDetail.textContent = '正在下载中文语言包（首次较慢）...';
+                    } else if (m.status === 'initializing api') {
+                        progressDetail.textContent = '正在初始化OCR...';
+                    }
+                }
+            });
+            ocrLoading.classList.remove('show');
+            return ocrWorker;
+        }
+
+        async function renderPageToCanvas(page, scale) {
+            const viewport = page.getViewport({ scale: scale || 2.0 });
+            pdfCanvas.width = viewport.width;
+            pdfCanvas.height = viewport.height;
+            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            return pdfCanvas;
+        }
+
+        async function ocrPage(page) {
+            const canvas = await renderPageToCanvas(page, 2.0);
+            const { data: { text } } = await ocrWorker.recognize(canvas);
+            
+            // 按行分割OCR结果
+            const lines = text.split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0);
+            return lines;
+        }
+
+        // ========== 检测页面是否为图片型 ==========
+        function isPageImageBased(textLines) {
+            // 如果提取到的文字非常少（少于5个字符），认为是图片型页面
+            const totalChars = textLines.join('').length;
+            return totalChars < 5;
+        }
+
+        // ========== 主转换逻辑 ==========
+        convertBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+            if (typeof pdfjsLib === 'undefined') {
+                showError('PDF.js 库未加载，请检查网络连接后刷新页面');
+                return;
+            }
+
+            convertBtn.disabled = true;
+            progressContainer.classList.add('show');
+            result.classList.remove('show');
+            progressFill.style.width = '0%';
+            progressDetail.textContent = '';
+
+            const needOCR = (selectedMode === 'ocr' || selectedMode === 'auto');
+            
+            try {
+                const arrayBuffer = await selectedFile.arrayBuffer();
+                pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                
+                // 如果需要OCR，先初始化
+                if (needOCR) {
+                    progressText.textContent = '正在初始化OCR引擎...';
+                    progressFill.style.width = '5%';
+                    await initOCR();
+                }
+
+                const paragraphs = [];
+                const numPages = pdfDoc.numPages;
+                let textPages = 0;
+                let ocrPages = 0;
+
+                for (let i = 1; i <= numPages; i++) {
+                    const page = await pdfDoc.getPage(i);
+                    
+                    // 计算进度（OCR模式下预留更多时间）
+                    const baseProgress = needOCR ? 10 : 10;
+                    const endProgress = needOCR ? 85 : 85;
+                    const progress = baseProgress + ((i - 1) / numPages) * (endProgress - baseProgress);
+                    progressFill.style.width = progress + '%';
+                    progressText.textContent = `正在处理第 ${i}/${numPages} 页...`;
+
+                    let pageLines = [];
+                    let usedOCR = false;
+
+                    if (selectedMode === 'text') {
+                        // 纯文字模式
+                        pageLines = await extractTextFromPage(page);
+                    } else if (selectedMode === 'ocr') {
+                        // 纯OCR模式
+                        progressDetail.textContent = `第 ${i} 页正在OCR识别...`;
+                        pageLines = await ocrPage(page);
+                        usedOCR = true;
+                    } else {
+                        // 智能模式：先尝试文字提取，如果太少则OCR
+                        pageLines = await extractTextFromPage(page);
+                        if (isPageImageBased(pageLines)) {
+                            progressDetail.textContent = `第 ${i} 页检测为图片，启动OCR...`;
+                            pageLines = await ocrPage(page);
+                            usedOCR = true;
+                        } else {
+                            progressDetail.textContent = `第 ${i} 页为文字型，直接提取`;
+                        }
+                    }
+
+                    if (usedOCR) ocrPages++;
+                    else textPages++;
+
+                    // 添加页面分隔和内容
+                    if (i > 1) {
+                        paragraphs.push({ type: 'pageBreak', text: `--- 第 ${i} 页 ---` });
+                    }
+                    pageLines.forEach(line => {
+                        paragraphs.push({ type: 'paragraph', text: line });
+                    });
+                }
+
+                progressText.textContent = '正在生成Word文档...';
+                progressDetail.textContent = '';
+                progressFill.style.width = '90%';
+
+                const doc = createWordDocument(paragraphs, selectedFile.name);
+                
+                progressFill.style.width = '100%';
+                progressText.textContent = '转换完成！';
+
+                generatedBlob = doc;
+
+                // 统计信息
+                const totalLines = paragraphs.filter(p => p.type === 'paragraph').length;
+                resultStats.textContent = `共 ${numPages} 页 | 文字提取 ${textPages} 页 | OCR识别 ${ocrPages} 页 | 共 ${totalLines} 行`;
+
+                setTimeout(() => {
+                    progressContainer.classList.remove('show');
+                    showSuccess();
+                }, 500);
+
+            } catch (error) {
+                console.error('转换错误:', error);
+                progressContainer.classList.remove('show');
+                ocrLoading.classList.remove('show');
+                showError('转换失败: ' + error.message);
+            }
+
+            convertBtn.disabled = false;
+        });
+
+        // ========== 生成Word文档 ==========
+        function createWordDocument(paragraphs, originalFileName) {
+            const title = originalFileName.replace('.pdf', '');
+            
+            let htmlContent = `
+                <html xmlns:o="urn:schemas-microsoft-com:office:office" 
+                      xmlns:w="urn:schemas-microsoft-com:office:word" 
+                      xmlns="http://www.w3.org/TR/REC-html40">
+                <head>
+                    <meta charset="utf-8">
+                    <title>${escapeHtml(title)}</title>
+                    <style>
+                        body { font-family: '宋体', SimSun, Arial, sans-serif; font-size: 12pt; line-height: 1.6; }
+                        h1 { font-size: 18pt; font-weight: bold; margin-bottom: 20pt; color: #333; }
+                        p { margin: 6pt 0; text-indent: 0; }
+                        .page-break { margin: 20pt 0; padding: 10pt 0; border-top: 1px dashed #ccc; color: #666; font-weight: bold; }
+                    </style>
+                </head>
+                <body>
+                    <h1>${escapeHtml(title)}</h1>
+            `;
+
+            paragraphs.forEach(item => {
+                if (item.type === 'pageBreak') {
+                    htmlContent += `<div class="page-break">${escapeHtml(item.text)}</div>\n`;
+                } else {
+                    htmlContent += `<p>${escapeHtml(item.text)}</p>\n`;
+                }
+            });
+
+            htmlContent += `</body></html>`;
+
+            return new Blob(['\ufeff' + htmlContent], { type: 'application/msword' });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showSuccess() {
+            result.classList.remove('error');
+            resultIcon.textContent = '✅';
+            resultText.textContent = '转换成功！点击下方按钮下载Word文件';
+            resultText.classList.remove('error-text');
+            downloadBtn.style.display = 'inline-block';
+            result.classList.add('show');
+        }
+
+        function showError(message) {
+            result.classList.add('error');
+            resultIcon.textContent = '❌';
+            resultText.textContent = message;
+            resultText.classList.add('error-text');
+            downloadBtn.style.display = 'none';
+            result.classList.add('show');
+        }
+
+        function resetResult() {
+            result.classList.remove('show');
+            progressFill.style.width = '0%';
+            generatedBlob = null;
+        }
+
+        downloadBtn.addEventListener('click', () => {
+            if (generatedBlob && selectedFile) {
+                const outputName = selectedFile.name.replace('.pdf', '.doc');
+                const url = URL.createObjectURL(generatedBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = outputName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+        });
+    </script>
+</body>
+</html>
